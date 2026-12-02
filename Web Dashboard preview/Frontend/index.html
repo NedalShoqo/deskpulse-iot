@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f8f4">
+  <meta name="description" content="Explore the DeskPulse smart desk and see how its sensors turn a sitting session into a break reminder.">
+  <title>DeskPulse · Meet the smart desk</title>
+  <link rel="icon" href="./deskpulse-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./introduction.css">
+  <script defer src="./introduction.js"></script>
+</head>
+<body>
+<header class="top">
+  <nav class="shell menu" aria-label="Main navigation">
+    <a class="brand" href="./index.html" aria-label="DeskPulse home"><img src="./deskpulse-logo.svg" alt="DeskPulse" width="176" height="36"></a>
+    <a class="how-link" href="#session">How it works</a>
+    <a class="nav-demo" href="./dashboard.html">Open dashboard</a>
+  </nav>
+</header>
+<main>
+  <section class="intro shell" aria-labelledby="intro-heading">
+    <div class="copy">
+      <span class="kicker"><span class="rule"></span> Smart Desk IoT</span>
+      <h1 id="intro-heading">Meet your<br><em>smart desk.</em></h1>
+      <p class="lead">When you’re deep in work, it’s easy to lose track of how long you’ve been sitting. DeskPulse keeps time for you and lights up when it’s time to stand.</p>
+      <a class="primary" href="./dashboard.html"><svg aria-hidden="true" viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="6" height="6" rx="1.25"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.25"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.25"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.25"/></svg>Open dashboard</a>
+      <p class="sample-note">Explore a session with sample readings.</p>
+    </div>
+    <div class="exhibit" aria-labelledby="model-title">
+      <div class="figure-heading"><h2 id="model-title">Inside the desk</h2><span>Interactive model</span></div>
+      <div class="stage">
+        <div class="model">
+          <img src="./desk-model.webp" width="740" height="620" alt="DeskPulse desk with a padded chair, external keyboard and a sensor pod on the desktop.">
+          <div id="pins" role="group" aria-label="Explore desk components"></div>
+        </div>
+      </div>
+      <div class="caption">
+        <div class="component" aria-live="polite" aria-atomic="true">
+          <h3 id="component-name">Seat pressure pad</h3>
+          <p id="component-description">The pad senses when you sit down and starts the timer. It keeps counting even when you sit still.</p>
+        </div>
+        <button type="button" id="next-component" hidden>Next part</button>
+      </div>
+      <noscript><p>The keyboard sensor estimates typing activity, a movement sensor watches the chair, and a desktop pod measures room temperature and light.</p></noscript>
+    </div>
+  </section>
+  <section class="session" id="session" aria-labelledby="session-heading">
+    <div class="shell">
+      <h2 id="session-heading">What happens during a session?</h2>
+      <div class="steps">
+        <article><div class="step-head"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 13V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8m-11 0h12a2 2 0 0 1 2 2v2H5zm2 4v4m10-4v4"/></svg><h3>Sit down</h3></div><p>Your weight on the seat pad starts a session. Reading quietly counts as seated time, too.</p></article>
+        <article><div class="step-head"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-8 2 2h3"/></svg><h3>Work at your desk</h3></div><p>The ESP32 collects chair movement, keyboard vibrations, room temperature and light level. The dashboard shows these alongside the timer.</p></article>
+        <article><div class="step-head"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 15c1-1 1-3 1-5a5 5 0 0 1 10 0c0 2 0 4 1 5l1 2H5zm4 5a2.3 2.3 0 0 0 4 0M12 2v1"/></svg><h3>Take a break</h3></div><p>At your chosen sitting limit, an amber light turns on. When you stand, it goes out and the dashboard records your session duration.</p></article>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="shell foot"><span>DeskPulse · Smart Desk IoT</span><span>Sana Saleh, Nedal Shoqo &amp; Tariq Abu Alsoud</span></footer>
+</body></html>
