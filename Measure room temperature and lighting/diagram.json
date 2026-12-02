@@ -8,8 +8,8 @@
     {
       "type": "wokwi-led",
       "id": "led1",
-      "top": 133.2,
-      "left": 429,
+      "top": 95.2,
+      "left": 669,
       "rotate": 90,
       "attrs": { "color": "red", "flip": "1" }
     },
@@ -28,6 +28,30 @@
       "left": 268.25,
       "rotate": 90,
       "attrs": { "value": "1000" }
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "ldr1",
+      "top": 515.3,
+      "left": -43.7,
+      "rotate": 270,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led2",
+      "top": 287.2,
+      "left": 486.6,
+      "rotate": 90,
+      "attrs": { "color": "red", "flip": "" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 350.4,
+      "left": 306.65,
+      "rotate": 90,
+      "attrs": { "value": "1000" }
     }
   ],
   "connections": [
@@ -35,11 +59,17 @@
     [ "esp:RX", "$serialMonitor:TX", "", [] ],
     [ "esp:2", "ntc1:VCC", "green", [ "h0" ] ],
     [ "ntc1:GND", "bb1:tn.10", "black", [ "v0" ] ],
-    [ "bb1:tn.9", "esp:GND.2", "black", [ "h-36.8", "v-96.1" ] ],
     [ "r1:2", "led1:A", "green", [ "h0" ] ],
     [ "led1:C", "bb1:tn.21", "green", [ "h0" ] ],
     [ "esp:16", "r1:1", "green", [ "h57.6", "v-144", "h288" ] ],
-    [ "ntc1:OUT", "esp:34", "green", [ "v172.8", "h-259.1" ] ]
+    [ "ntc1:OUT", "esp:34", "green", [ "v172.8", "h-143.9", "v-76.8" ] ],
+    [ "esp:15", "ldr1:VCC", "green", [ "h105.6", "v230.4" ] ],
+    [ "ldr1:AO", "esp:35", "green", [ "v-76.8", "h-365.5", "v-249.6" ] ],
+    [ "ldr1:GND", "bb1:tn.3", "black", [ "v0" ] ],
+    [ "bb1:tn.1", "esp:GND.2", "black", [ "v0" ] ],
+    [ "esp:13", "r2:1", "green", [ "h-19.05", "v153.6", "h595.2" ] ],
+    [ "r2:2", "led2:A", "green", [ "h0" ] ],
+    [ "led2:C", "bb1:tn.20", "green", [ "v-153.6", "h-220.8", "v-67.1" ] ]
   ],
   "dependencies": {}
 }
