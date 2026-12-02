@@ -1,5 +1,10 @@
 # DeskPulse Temperature Monitor
 
+## Link
+https://wokwi.com/projects/482309546087154689
+
+## OverView
+
 This Wokwi prototype measures room temperature with an ESP32 and an analog NTC thermistor module. It prints the estimated temperature in Celsius and turns on a red LED when the reading reaches the configured cold or hot limit.
 
 ## Parts and why we chose them
