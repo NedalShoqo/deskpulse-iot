@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "author": "نضال مجدي وليد شقو",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-breadboard-half", "id": "bb1", "top": 64.2, "left": 22, "attrs": {} },
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": -38.4, "left": -244.76, "attrs": {} },
+    {
+      "type": "wokwi-led",
+      "id": "led1",
+      "top": 133.2,
+      "left": 429,
+      "rotate": 90,
+      "attrs": { "color": "red", "flip": "1" }
+    },
+    {
+      "type": "wokwi-ntc-temperature-sensor",
+      "id": "ntc1",
+      "top": -170.7,
+      "left": 85.9,
+      "rotate": 90,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 24,
+      "left": 268.25,
+      "rotate": 90,
+      "attrs": { "value": "1000" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:2", "ntc1:VCC", "green", [ "h0" ] ],
+    [ "ntc1:GND", "bb1:tn.10", "black", [ "v0" ] ],
+    [ "bb1:tn.9", "esp:GND.2", "black", [ "h-36.8", "v-96.1" ] ],
+    [ "r1:2", "led1:A", "green", [ "h0" ] ],
+    [ "led1:C", "bb1:tn.21", "green", [ "h0" ] ],
+    [ "esp:16", "r1:1", "green", [ "h57.6", "v-144", "h288" ] ],
+    [ "ntc1:OUT", "esp:34", "green", [ "v172.8", "h-259.1" ] ]
+  ],
+  "dependencies": {}
+}
