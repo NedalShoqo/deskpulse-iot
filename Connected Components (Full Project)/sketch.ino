@@ -231,7 +231,7 @@ void loop() {
 
   // This second if has its own else. At 18 C or below, the sketch prints Cold first,
   // then prints Normal and switches the temperature LED off in the same loop.
-  if (temp >= 32) {
+  else if (temp >= 32) {
     Serial.printf("%.1f C | Room Is Hot\n", temp);
     digitalWrite(16, HIGH);
   } else {
