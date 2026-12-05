@@ -10,13 +10,13 @@ DeskPulse is an IoT smart desk that helps students and employees recognize work 
 
 ## Completed Tasks
 
-### Detect typing activity with a vibration sensor
+### Detect typing activity in Wokwi
 
 **Assignee** — Sana Saleh
 
-- [x] Mount a piezo vibration sensor under an external keyboard and read its signal with the ESP32.
-- [x] Estimate typing activity as Idle, Low, or High every 10 seconds.
-- [x] Test slow typing, fast typing, mouse clicks, and desk bumps. Tune the detection threshold based on the results.
+- [x] Use a slide potentiometer in Wokwi to simulate keyboard vibrations and read its signal with the ESP32.
+- [x] Count the simulated vibrations every 10 seconds and classify typing activity as Idle, Low, or High.
+- [x] Use the slider to simulate slow typing, fast typing, mouse clicks, and desk bumps. Adjust the threshold so that a single simulated bump is classified as Idle.
 
 ### Measure room temperature and lighting
 
