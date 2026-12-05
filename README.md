@@ -26,7 +26,6 @@ DeskPulse is an IoT smart desk that helps students and employees recognize work 
 - [x] Connect both sensors to the ESP32 and report temperature in °C.
 - [x] Verify that both readings respond when room conditions change.
 
-
 ### Track sitting duration and trigger a break reminder
 
 **Assignee** — Nedal Shoqo
@@ -37,28 +36,24 @@ DeskPulse is an IoT smart desk that helps students and employees recognize work 
 - [x] Turn off the LED and record the session duration when the user stands.
 - [x] Test quiet sitting, standing before the limit, and staying seated until the reminder activates.
 
-
-
-## Remaining Tasks
-
 ### Detect movement near the chair
 
 **Assignee** — Tariq Abu Alsoud
 
-- [ ] Choose a movement sensor and test where to mount it.
-- [ ] Connect it to the ESP32 and report when movement occurs.
-- [ ] Verify that the sensor detects the user shifting in the chair and stays quiet when the user sits still.
+- [x] Choose a movement sensor and test where to mount it.
+- [x] Connect it to the ESP32 and report when movement occurs.
+- [x] Verify that the sensor detects the user shifting in the chair and stays quiet when the user sits still.
 
 ### Build the web dashboard preview
 
-- [ ] **Nedal** — Build the sitting timer, break reminder status, session history, and temperature and lighting cards.
-- [ ] **Tariq** — Build the shared dashboard layout and movement indicator.
-- [ ] **Sana** — Build the typing activity card and supply sample values for Idle, Low, and High.
-- [ ] **Full team** — Use sample data to demonstrate all four functions, including a break reminder and a completed session in the history.
+- [x] **Nedal** — Build the sitting timer, break reminder status, session history, and temperature and lighting cards.
+- [x] **Tariq** — Build the shared dashboard layout and movement indicator.
+- [x] **Sana** — Build the typing activity card and supply sample values for Idle, Low, and High.
+- [x] **Full team** — Use sample data to demonstrate all four functions, including a break reminder and a completed session in the history.
 
 ### Integrate the components and connect the ESP32 to the dashboard
 
-- [ ] **Nedal** — Integrate the seat sensor, reminder LED, and temperature and light sensors into the shared ESP32 firmware.
-- [ ] **Tariq** — Integrate the movement sensor, document the shared pin assignments, and set up Wi-Fi transmission.
-- [ ] **Sana** — Integrate the keyboard vibration sensor and include the typing activity level in the outgoing readings.
-- [ ] **Full team** — Agree on the data format, replace dashboard sample data with live ESP32 readings, and test a complete session from sitting down to seeing the recorded session in the dashboard.
+- [x] **Nedal** — Integrate the seat sensor, reminder LED, and temperature and light sensors into the shared ESP32 firmware.
+- [x] **Tariq** — Integrate the movement sensor, document the shared pin assignments, and set up Wi-Fi transmission.
+- [x] **Sana** — Integrate the keyboard vibration sensor and include the typing activity level in the outgoing readings.
+- [x] **Full team** — Agree on the data format, replace dashboard sample data with live ESP32 readings, and test a complete session from sitting down to seeing the recorded session in the dashboard.
