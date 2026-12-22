@@ -1,0 +1,481 @@
+[
+    {
+        "id": "6b3b643567db24f2",
+        "type": "tab",
+        "label": "DeskPulse • Monitor",
+        "disabled": false,
+        "info": "Open http://127.0.0.1:1880/deskpulse after Deploy. The default is a local, manual demo. Live reads require DP_CHANNEL_ID in the Node-RED process environment and DP_READ_KEY for a private channel. Do not put a write key in this flow. Use DP_BREAK_SEC to set the sitting reminder (3 seconds by default). No external palette packages required. See DeskPulse-Guide-AR.html for the wiring and tests."
+    },
+    {
+        "id": "e4ddc3cfa22451b1",
+        "type": "comment",
+        "z": "6b3b643567db24f2",
+        "name": "01   /   ThingSpeak   ·   10 s",
+        "info": "Cloud polling stays off until a channel ID is set. The Read API Key is sent in an HTTP header for private channels.",
+        "x": 180,
+        "y": 45,
+        "wires": []
+    },
+    {
+        "id": "7e51951c0272e4d4",
+        "type": "inject",
+        "z": "6b3b643567db24f2",
+        "name": "Check DeskPulse",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "10",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "1",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 140,
+        "y": 105,
+        "wires": [
+            [
+                "3d09307ce5b6396b"
+            ]
+        ]
+    },
+    {
+        "id": "3d09307ce5b6396b",
+        "type": "function",
+        "z": "6b3b643567db24f2",
+        "name": "Build request",
+        "func": "// Leave the channel ID unset for a completely local session.\nconst id = String(env.get(\"DP_CHANNEL_ID\") || \"\").trim();\nconst key = String(env.get(\"DP_READ_KEY\") || \"\").trim();\nif (!id) {\n    node.status({fill:\"grey\",shape:\"ring\",text:\"Demo · no cloud requests\"});\n    return null;\n}\nif (!/^[1-9]\\d{0,11}$/.test(id) || (key && !/^[A-Za-z0-9]+$/.test(key))) {\n    node.status({fill:\"red\",shape:\"ring\",text:\"Check local settings\"});\n    return null;\n}\nnode.status({fill:\"blue\",shape:\"dot\",text:\"Live · every 10 s\"});\nmsg.url = \"https://api.thingspeak.com/channels/\" + id + \"/feeds/last.json\";\nmsg.headers = key ? {THINGSPEAKAPIKEY:key} : {};\nmsg.requestTimeout = 8000;\nmsg.followRedirects = false;\ndelete msg.payload;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 350,
+        "y": 105,
+        "wires": [
+            [
+                "841cba1783d209f1"
+            ]
+        ],
+        "info": "Build a GET request for the last channel entry. No ID means no request. Timeout is 8 seconds."
+    },
+    {
+        "id": "841cba1783d209f1",
+        "type": "http request",
+        "z": "6b3b643567db24f2",
+        "name": "Read DeskPulse Data",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 560,
+        "y": 105,
+        "wires": [
+            [
+                "ffe86856894bd111"
+            ]
+        ],
+        "info": "The URL comes from msg.url in Build request. Leave the URL box empty."
+    },
+    {
+        "id": "8373494d97a4231d",
+        "type": "catch",
+        "z": "6b3b643567db24f2",
+        "name": "Connection Error",
+        "scope": [
+            "841cba1783d209f1"
+        ],
+        "uncaught": false,
+        "x": 560,
+        "y": 180,
+        "wires": [
+            [
+                "ffe86856894bd111"
+            ]
+        ]
+    },
+    {
+        "id": "ffe86856894bd111",
+        "type": "function",
+        "z": "6b3b643567db24f2",
+        "name": "Validate six fields",
+        "func": "// DeskPulse | Node-RED Function: Validate six fields\n\n// 1. Settings and data source\nconst STALE_SECONDS = 120;\nconst now = Date.now();\nconst d = msg.payload;\nconst cfg = String(env.get(\"DP_CHANNEL_ID\") || \"\").trim();\nconst source = cfg ? \"LIVE\" : \"DEMO\";\n\nif ((source === \"DEMO\") !== (msg.demo === true)) return null;\n\nconst scope = \"desk\" + (cfg || \"Demo\");\nconst prev = flow.get(scope) || {};\nconst delay = Number(env.get(\"DP_BREAK_SEC\") || 3);\nconst breakSec = Number.isFinite(delay) && delay > 0 ? delay : 3;\n\n\n// 2. Reading details\nconst sampleTime = typeof d?.created_at === \"string\"\n    ? Date.parse(d.created_at)\n    : NaN;\n\nconst age = now - sampleTime;\nconst sampleId = Number(d?.entry_id);\n\nconst fields = [\n    \"Sitting\",\n    \"Movement\",\n    \"Typing\",\n    \"Temperature\",\n    \"Light\",\n    \"Activity\"\n];\n\nconst issues = [];\nconst alerts = [];\n\nlet code = \"\";\nlet reason = \"\";\nlet values = null;\n\n\n// 3. Helper functions\nfunction fail(errorCode, message) {\n    code = errorCode;\n    reason = message;\n}\n\nfunction parseNumber(value) {\n    if (typeof value === \"number\") return value;\n    if (typeof value !== \"string\") return NaN;\n\n    const numeric = /^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?$/i;\n\n    return numeric.test(value.trim()) ? Number(value) : NaN;\n}\n\n\n// 4. Check ThingSpeak connection and response\nif (msg.error) {\n\n    fail(\n        \"CONNECTION\",\n        \"Request failed or timed out. Check the network and ThingSpeak.\"\n    );\n\n} else if (\n    [401, 403].includes(msg.statusCode) ||\n    d === -1 ||\n    d === \"-1\"\n) {\n\n    fail(\n        \"ACCESS\",\n        \"Read access denied. Check the channel and Read API Key.\"\n    );\n\n} else if (msg.statusCode === 429) {\n\n    fail(\n        \"RATE_LIMIT\",\n        \"ThingSpeak rate limit reached.\"\n    );\n\n} else if (msg.statusCode !== 200) {\n\n    fail(\n        \"HTTP\",\n        \"ThingSpeak request failed (HTTP \" +\n        (Number(msg.statusCode) || \"error\") + \").\"\n    );\n\n} else if (\n    !d ||\n    typeof d !== \"object\" ||\n    Array.isArray(d) ||\n    !Object.keys(d).length\n) {\n\n    fail(\n        \"EMPTY\",\n        \"No usable reading was returned.\"\n    );\n\n} else if (!Number.isFinite(sampleTime) || age < -5000) {\n\n    fail(\n        \"TIME\",\n        \"Missing, invalid or future timestamp. Check the PC clock.\"\n    );\n\n} else if (age >= STALE_SECONDS * 1000) {\n\n    // Wait 120 seconds before reporting stale data\n    fail(\n        \"STALE\",\n        \"No new channel reading for at least \" +\n        STALE_SECONDS + \" seconds.\"\n    );\n\n} else if (\n    source === \"LIVE\" &&\n    prev.last &&\n    sampleTime < prev.last.time\n) {\n\n    fail(\n        \"ORDER\",\n        \"Reading predates the last accepted sample.\"\n    );\n\n} else {\n\n    // 5. Validate the six ThingSpeak fields\n    const readings = fields.map((name, i) => {\n\n        const n = parseNumber(d[\"field\" + (i + 1)]);\n\n        if (!Number.isFinite(n)) {\n\n            issues.push(name + \" missing or non-numeric\");\n\n        } else if (\n            [1, 2, 5].includes(i) &&\n            n !== 0 &&\n            n !== 1\n        ) {\n\n            issues.push(name + \" must be 0 or 1\");\n\n        } else if (i === 0 && n < 0) {\n\n            issues.push(\"Negative sitting time\");\n\n        } else if (i === 3 && (n < -55 || n > 125)) {\n\n            issues.push(\"Temperature outside configured limits\");\n\n        } else if (i === 4 && (n < 0 || n > 200000)) {\n\n            issues.push(\"Light outside configured limits\");\n\n        }\n\n        return n;\n    });\n\n\n    // 6. Process valid sensor readings\n    if (issues.length) {\n\n        fail(\"FIELD\", issues.join(\" · \"));\n\n    } else {\n\n        const [\n            sitting,\n            move,\n            typing,\n            temp,\n            lux,\n            active\n        ] = readings;\n\n        values = {\n            sitting,\n            move,\n            typing,\n            temp,\n            lux,\n            active\n        };\n\n\n        // 7. Temperature alerts\n        if (temp <= 18) {\n            alerts.push(\"Cold room\");\n        }\n\n        if (temp >= 32) {\n            alerts.push(\"Hot room\");\n        }\n\n\n        // 8. Lighting alerts\n        if (lux < 300) {\n            alerts.push(\"Dim light\");\n        }\n\n        if (lux > 500) {\n            alerts.push(\"Bright light\");\n        }\n\n\n        // 9. Sitting time and break reminder\n        if (sitting >= breakSec) {\n            alerts.push(\"Break due\");\n        }\n    }\n}\n\n\n// 10. Return validated data to the dashboard\n// Keep request URL, headers and API key out of the output\nreturn {\n    payload: {\n        source,\n        now,\n        breakSec,\n        code,\n        reason,\n        alerts,\n        values,\n\n        time: Number.isFinite(sampleTime)\n            ? sampleTime\n            : null,\n\n        id: Number.isSafeInteger(sampleId) && sampleId > 0\n            ? sampleId\n            : null\n    }\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 800,
+        "y": 180,
+        "wires": [
+            [
+                "0044e27e3ff59e82"
+            ]
+        ],
+        "info": "Checks the feed, creation time and all six fields. A stale channel does not identify the root cause. Comfort warnings do not imply a failed sensor."
+    },
+    {
+        "id": "0044e27e3ff59e82",
+        "type": "function",
+        "z": "6b3b643567db24f2",
+        "name": "DeskPulse Failure Detection",
+        "func": "// Load the current session\nconst m = msg.payload;\nconst key = \"desk\" + (String(env.get(\"DP_CHANNEL_ID\") || \"\").trim() || \"Demo\");\nconst s = flow.get(key) || {\n    events: [], samples: [], count: 0, failures: 0, recoveries: 0, duration: 0,\n    start: null, alerts: [], status: \"WAITING\", code: \"\", reason: \"\", last: null, serial: 0\n};\n\nconst wasDown = s.status === \"FAILURE\";\nconst oldAlerts = s.alerts.join(\", \");\nlet changed = false;\n\nfunction logEvent(kind, detail) {\n    s.events.unshift({ seq: ++s.serial, time: m.now, kind, detail });\n    if (s.events.length > 200) s.events.length = 200;\n    changed = true;\n}\n\n// Failure detection and recovery\nif (m.code) {\n    s.status = \"FAILURE\";\n    if (!wasDown) { s.start = m.now; s.failures++; }\n    if (!wasDown || m.code !== s.code || m.reason !== s.reason)\n        logEvent(\"FAILURE\", m.code + \" · \" + m.reason);\n    s.alerts = [];\n} else {\n    s.status = wasDown ? \"RECOVERED\" : \"ONLINE\";\n\n    if (wasDown) {\n        const seconds = Math.max(0, Math.round((m.now - s.start) / 1000));\n        s.recoveries++;\n        s.duration += seconds;\n        s.start = null;\n        logEvent(\"RECOVERED\", \"Valid data returned after \" + seconds + \" s of detected failure.\");\n    } else if (!s.last) logEvent(\"ONLINE\", \"First valid reading.\");\n\n    // Update alerts and reading history\n    s.alerts = m.alerts;\n    if (s.alerts.join(\", \") !== oldAlerts) {\n        if (s.alerts.length) logEvent(\"WARNING\", s.alerts.join(\" · \"));\n        else if (!wasDown) logEvent(\"CLEARED\", \"Desk conditions back in range.\");\n    }\n\n    if (!s.last || m.time !== s.last.time || m.id !== s.last.id) {\n        s.last = { id: m.id, time: m.time, ...m.values };\n        s.count++;\n        s.samples.push(s.last);\n        if (s.samples.length > 120) s.samples.shift();\n    }\n}\n\n// Update dashboard status\nconst { now, code, reason, breakSec, source, time } = m;\nObject.assign(s, { now, code, reason, breakSec, received: time });\n\nconst text = code || (s.alerts.length ? s.alerts.join(\" · \") : s.status);\nconst fill = code ? \"red\" : s.alerts.length ? \"yellow\" : wasDown ? \"blue\" : \"green\";\nnode.status({ fill, shape: \"dot\", text: source + \" · \" + text });\n\n// Prevent duplicate debug messages\nconst skip = !changed && source === \"LIVE\" && s.status === s.previousOutput && time === s.debugTime;\nif (!skip) { s.previousOutput = s.status; s.debugTime = time; }\n\nflow.set(key, s);\nif (skip) return null;\n\nreturn {\n    payload: {\n        source, status: s.status, code, reason, alerts: s.alerts,\n        checked: new Date(now).toISOString(), data: m.values\n    }\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1060,
+        "y": 180,
+        "wires": [
+            [
+                "1a5935d7fcd32ea8"
+            ]
+        ],
+        "info": "Record state transitions once. Count only distinct valid observations. Keep the most recent 120 readings and 200 events in flow context."
+    },
+    {
+        "id": "bcd4e08982ee854a",
+        "type": "comment",
+        "z": "6b3b643567db24f2",
+        "name": "02   /   Local test controls",
+        "info": "Run a scenario from the dashboard. These requests work only in demo mode. The top wire feeds the same validator as live data.",
+        "x": 185,
+        "y": 210,
+        "wires": []
+    },
+    {
+        "id": "f4eb6c16402b65c7",
+        "type": "http in",
+        "z": "6b3b643567db24f2",
+        "name": "POST · demo",
+        "url": "/deskpulse/demo",
+        "method": "post",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 280,
+        "y": 260,
+        "wires": [
+            [
+                "48cb97353cf04ad0"
+            ]
+        ]
+    },
+    {
+        "id": "48cb97353cf04ad0",
+        "type": "function",
+        "z": "6b3b643567db24f2",
+        "name": "Build demo reading",
+        "func": "// DeskPulse | Node-RED Function: Build demo reading\n\n// 1. Read the incoming request\nconst host = msg.req.headers.host;\nconst peer = msg.req.socket.remoteAddress;\nconst test = msg.payload?.test;\n\n\n// 2. Prepare the HTTP response\nconst reply = (status, body) => {\n\n    msg.statusCode = status;\n\n    msg.headers = {\n        \"Content-Type\": \"application/json\",\n        \"Cache-Control\": \"no-store\"\n    };\n\n    msg.payload = JSON.stringify(body);\n\n    return msg;\n};\n\n\n// 3. Allow only local demo requests\nif (\n    ![\"127.0.0.1\", \"::1\", \"::ffff:127.0.0.1\"].includes(peer) ||\n    !/^(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?$/i.test(host) ||\n    ![\"http://\" + host, \"https://\" + host].includes(msg.req.headers.origin) ||\n    msg.req.headers[\"x-deskpulse\"] !== \"demo\"\n) {\n    return [null, reply(403, { ok: false })];\n}\n\n\n// 4. Disable demo requests during live monitoring\nif (String(env.get(\"DP_CHANNEL_ID\") || \"\").trim()) {\n\n    return [null, reply(409, { ok: false })];\n}\n\n\n// 5. Create a simulated ThingSpeak reading\nconst now = Date.now();\n\nconst d = {\n    entry_id: now,\n    created_at: new Date(now).toISOString(),\n\n    field1: \"0\",     // Sitting time in seconds\n    field2: \"1\",     // Movement\n    field3: \"1\",     // Typing\n    field4: \"24.8\",  // Temperature in °C\n    field5: \"410\",   // Light in lux\n    field6: \"1\"      // Overall activity\n};\n\n\n// 6. Prepare the simulated message\nconst sim = {\n    demo: true,\n    statusCode: 200,\n    payload: d\n};\n\n\n// 7. Apply the selected test scenario\nswitch (test) {\n\n    // Normal conditions\n    case \"ok\":\n        break;\n\n\n    // High temperature and bright light\n    case \"hot\":\n\n        d.field4 = \"39.5\";\n        d.field5 = \"871.8\";\n\n        break;\n\n\n    // Low temperature and dim light\n    case \"cold\":\n\n        d.field4 = \"11.5\";\n        d.field5 = \"109.7\";\n\n        break;\n\n\n    // Prolonged sitting\n    case \"sit\":\n\n        d.field1 = String(\n            Math.max(1860, Number(env.get(\"DP_BREAK_SEC\")) || 3)\n        );\n\n        d.field2 = \"0\";\n        d.field3 = \"0\";\n\n        break;\n\n\n    // Idle desk\n    case \"idle\":\n\n        d.field2 = \"0\";\n        d.field3 = \"0\";\n        d.field4 = \"26.3\";\n        d.field5 = \"346.6\";\n        d.field6 = \"0\";\n\n        break;\n\n\n    // Simulate stale data beyond the 120-second limit\n    case \"stale\":\n\n        d.created_at = new Date(now - 130000).toISOString();\n\n        break;\n\n\n    // Missing temperature reading\n    case \"missing\":\n\n        delete d.field4;\n\n        break;\n\n\n    // Invalid sensor values\n    case \"bad\":\n\n        d.field3 = \"2\";\n        d.field5 = \"-10\";\n\n        break;\n\n\n    // Invalid timestamp\n    case \"clock\":\n\n        d.created_at = \"invalid\";\n\n        break;\n\n\n    // Access denied\n    case \"access\":\n\n        sim.statusCode = 403;\n        sim.payload = null;\n\n        break;\n\n\n    // Network connection failure\n    case \"network\":\n\n        sim.error = {\n            message: \"Simulated request failure\"\n        };\n\n        sim.payload = null;\n\n        break;\n\n\n    // Unknown test scenario\n    default:\n\n        return [null, reply(400, { ok: false })];\n}\n\n\n// 8. Return the simulated reading and HTTP response\nreturn [\n    sim,\n    reply(200, { ok: true })\n];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 560,
+        "y": 260,
+        "wires": [
+            [
+                "ffe86856894bd111"
+            ],
+            [
+                "dd2ca9be48f39b6d"
+            ]
+        ],
+        "info": "Use local demo only. Output 1 generates an isolated sample for the validator. Output 2 replies to the browser."
+    },
+    {
+        "id": "dd2ca9be48f39b6d",
+        "type": "http response",
+        "z": "6b3b643567db24f2",
+        "name": "Test response",
+        "statusCode": "",
+        "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "DENY"
+        },
+        "x": 805,
+        "y": 315,
+        "wires": []
+    },
+    {
+        "id": "a899ccd1a265bf98",
+        "type": "comment",
+        "z": "6b3b643567db24f2",
+        "name": "03   /   Status",
+        "info": "Each message follows exactly one route. A recovery lasts for one good poll.",
+        "x": 1280,
+        "y": 45,
+        "wires": []
+    },
+    {
+        "id": "1a5935d7fcd32ea8",
+        "type": "switch",
+        "z": "6b3b643567db24f2",
+        "name": "Check System Status",
+        "property": "payload.status",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "ONLINE",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "FAILURE",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "RECOVERED",
+                "vt": "str"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 3,
+        "x": 1320,
+        "y": 180,
+        "wires": [
+            [
+                "69be5bf8fc0de188"
+            ],
+            [
+                "3f50c68ef5649917"
+            ],
+            [
+                "c9e1d970658f47ef"
+            ]
+        ]
+    },
+    {
+        "id": "69be5bf8fc0de188",
+        "type": "debug",
+        "z": "6b3b643567db24f2",
+        "name": "System Online",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1570,
+        "y": 105,
+        "wires": []
+    },
+    {
+        "id": "3f50c68ef5649917",
+        "type": "debug",
+        "z": "6b3b643567db24f2",
+        "name": "Failure Detected",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1570,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "c9e1d970658f47ef",
+        "type": "debug",
+        "z": "6b3b643567db24f2",
+        "name": "System Recovered",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1570,
+        "y": 255,
+        "wires": []
+    },
+    {
+        "id": "43b65b9110a91b56",
+        "type": "comment",
+        "z": "6b3b643567db24f2",
+        "name": "04   /   Local dashboard   ·   /deskpulse",
+        "info": "Open http://127.0.0.1:1880/deskpulse on the same PC. The UI needs no external CSS, fonts or scripts. The HTML itself holds no session data.",
+        "x": 230,
+        "y": 395,
+        "wires": []
+    },
+    {
+        "id": "070785af409798d7",
+        "type": "http in",
+        "z": "6b3b643567db24f2",
+        "name": "GET · dashboard",
+        "url": "/deskpulse",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 460,
+        "wires": [
+            [
+                "c745f5b44f79afb1"
+            ]
+        ]
+    },
+    {
+        "id": "c745f5b44f79afb1",
+        "type": "template",
+        "z": "6b3b643567db24f2",
+        "name": "DeskPulse interface",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "html",
+        "syntax": "plain",
+        "template": "<!doctype html>\n<html lang=\"en\">\n\n<head>\n   <meta charset=\"utf-8\">\n   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n   <title>DeskPulse | Desk monitor</title>\n\n   <style>\n      /* Theme and base styles */\n      :root {\n         --ink: #162e32;\n         --secondary: #50696a;\n         --quiet: #647778;\n         --paper: #f4f6f3;\n         --line: #dce4df;\n         --green: #096d5e;\n         --mint: #aef0d3;\n         --orange: #974808;\n         --red: #a92c33;\n      }\n\n      * {\n         box-sizing: border-box;\n      }\n\n      body {\n         margin: 0;\n         background: var(--paper);\n         color: var(--ink);\n         font: 14px/1.48 \"Segoe UI\", Arial, sans-serif;\n         font-variant-numeric: tabular-nums;\n      }\n\n      button,\n      select {\n         font: inherit;\n         color: inherit;\n         cursor: pointer;\n         border-radius: 10px;\n         border: 1px solid #d4ded9;\n         background: white;\n         padding: 9px 13px;\n         font-size: 13px;\n         font-weight: 600;\n      }\n\n      button:hover,\n      select:hover {\n         background: #edf5f2;\n         border-color: #b2cac3;\n      }\n\n      button:focus-visible,\n      select:focus-visible {\n         outline: 3px solid #42b596;\n         outline-offset: 3px;\n      }\n\n      button:disabled {\n         opacity: .45;\n         cursor: default;\n      }\n\n      button.primary {\n         background: #125c52;\n         border-color: #125c52;\n         color: #fff;\n      }\n\n      button.primary:hover {\n         background: #08463e;\n      }\n\n      button.active {\n         background: #d8f2e8;\n         border-color: #a4d0c0;\n         color: #105745;\n      }\n\n      button,\n      .hrow,\n      .logo,\n      .title,\n      .actions,\n      .pill,\n      .label,\n      .row,\n      .control,\n      .quick {\n         display: flex;\n         align-items: center;\n         gap: 9px;\n      }\n\n      [hidden] {\n         display: none !important;\n      }\n\n      svg {\n         vertical-align: middle;\n         flex-shrink: 0;\n      }\n\n      /* Header and actions */\n      header {\n         background: #fff;\n         border-bottom: 1px solid var(--line);\n      }\n\n      .wrap {\n         width: min(1220px, 92%);\n         margin: auto;\n      }\n\n      .hrow,\n      .row {\n         justify-content: space-between;\n      }\n\n      .hrow {\n         min-height: 74px;\n      }\n\n      .logo {\n         font-size: 24px;\n         font-weight: 750;\n         letter-spacing: -1.1px;\n      }\n\n      .logo svg {\n         width: 37px;\n         height: 37px;\n      }\n\n      .tag,\n      .caps {\n         font-weight: 700;\n         letter-spacing: 1.5px;\n         text-transform: uppercase;\n         font-size: 11px;\n      }\n\n      #mode {\n         padding: 5px 10px;\n         border-radius: 7px;\n         font-size: 10px;\n         font-weight: 750;\n         letter-spacing: 1px;\n         background: #e8ecfc;\n         color: #45488a;\n      }\n\n      #mode.live {\n         background: #d6f5e5;\n         color: var(--green);\n      }\n\n      .actions {\n         gap: 10px;\n      }\n\n      .actions>span {\n         font-size: 12px;\n         color: var(--secondary);\n         margin-right: 8px;\n      }\n\n      .actions svg {\n         width: 16px;\n         height: 16px;\n      }\n\n      /* Page layout and headings */\n      main {\n         padding-top: 24px;\n      }\n\n      h1,\n      h2,\n      h3,\n      p {\n         margin: 0;\n      }\n\n      h1 {\n         font-size: 17px;\n         letter-spacing: -.45px;\n         font-weight: 600;\n      }\n\n      h2 {\n         font-size: 19px;\n         letter-spacing: -.6px;\n      }\n\n      h3 {\n         font-size: 15px;\n      }\n\n      p {\n         color: var(--secondary);\n      }\n\n      .hint {\n         font-size: 12px;\n         color: var(--quiet);\n      }\n\n      /* Connection status and counters */\n      .hero {\n         display: grid;\n         grid-template-columns: minmax(300px, 1.15fr) 1fr;\n         background: #103c39;\n         color: white;\n         border-radius: 22px;\n         position: relative;\n         overflow: hidden;\n         isolation: isolate;\n      }\n\n      .hero.bad {\n         background: #5b2632;\n      }\n\n      .hero.warn {\n         background: #514024;\n      }\n\n      .hero.cool {\n         background: #173b53;\n      }\n\n      .hero .motif {\n         position: absolute;\n         opacity: .13;\n         z-index: -1;\n         right: -15px;\n         top: -22%;\n         height: 145%;\n         width: 66%;\n         color: #aceede;\n      }\n\n      .hero .status {\n         padding: 28px 34px;\n      }\n\n      .caps {\n         color: #c8ded7;\n      }\n\n      .dot {\n         width: 9px;\n         height: 9px;\n         border-radius: 50%;\n         display: inline-block;\n         background: currentColor;\n         box-shadow: 0 0 0 4px #ffffff1a;\n      }\n\n      .big {\n         font-size: clamp(29px, 3.2vw, 42px);\n         font-weight: 700;\n         line-height: 1.15;\n         letter-spacing: -1.6px;\n         margin: 9px 0 7px;\n      }\n\n      .hero p {\n         color: #e0edeb;\n         font-size: 14px;\n         line-height: 1.5;\n      }\n\n      .hero .kpis {\n         display: grid;\n         grid-template-columns: repeat(3, 1fr);\n         align-content: center;\n         padding: 18px 12px;\n      }\n\n      .kpi {\n         padding: 0 0 0 22px;\n         border-left: 1px solid #ffffff36;\n         min-height: 68px;\n         display: flex;\n         flex-direction: column;\n         justify-content: center;\n      }\n\n      .kpi b {\n         font-size: 29px;\n         line-height: 1.3;\n         font-weight: 600;\n         letter-spacing: -1px;\n      }\n\n      .kpi span {\n         color: #d8ebe6;\n         font-size: 13px;\n      }\n\n      /* Demo controls */\n      .control,\n      .box,\n      .card {\n         background: #fff;\n         border: 1px solid var(--line);\n         border-radius: 17px;\n      }\n\n      .control {\n         padding: 14px 17px;\n         margin: 14px 0 0;\n         justify-content: space-between;\n         gap: 14px;\n         flex-wrap: wrap;\n      }\n\n      .quick {\n         flex-wrap: wrap;\n         gap: 7px;\n      }\n\n      .control .label {\n         gap: 9px;\n      }\n\n      .control .symbol {\n         border-radius: 11px;\n         width: 36px;\n         height: 36px;\n         background: #eef0fd;\n         color: #514fa2;\n         display: grid;\n         place-items: center;\n      }\n\n      /* Desk readings */\n      .row {\n         margin: 22px 0 12px;\n         flex-wrap: wrap;\n      }\n\n      .cards {\n         display: grid;\n         grid-template-columns: repeat(6, 1fr);\n         gap: 12px;\n      }\n\n      .card {\n         padding: 16px;\n      }\n\n      .card .label {\n         color: var(--secondary);\n         font-size: 13px;\n         font-weight: 600;\n      }\n\n      .card .ico {\n         display: grid;\n         place-items: center;\n         color: var(--green);\n         background: #e8f5f0;\n         border-radius: 10px;\n         width: 31px;\n         height: 31px;\n      }\n\n      .card .val {\n         font-size: 27px;\n         font-weight: 650;\n         letter-spacing: -1px;\n         line-height: 1.45;\n         margin-top: 14px;\n      }\n\n      .val small {\n         font-size: 15px;\n         letter-spacing: 0;\n         font-weight: 500;\n      }\n\n      .card.alert {\n         background: #fff8eb;\n         border-color: #efd4a4;\n      }\n\n      .alert .val,\n      .alert .hint,\n      .alert .ico {\n         color: #995309;\n      }\n\n      .alert .ico {\n         background: #ffebc8;\n      }\n\n      .card.old .val {\n         color: #647778;\n      }\n\n      /* Reading history */\n      .detail {\n         display: grid;\n         grid-template-columns: 1.1fr 1fr;\n         gap: 16px;\n         margin-top: 18px;\n      }\n\n      .box {\n         padding: 19px 21px;\n         min-width: 0;\n      }\n\n      .box .row {\n         margin: 0 0 12px;\n      }\n\n      .box .row button {\n         padding: 6px 10px;\n         font-size: 12px;\n      }\n\n      .chart {\n         width: 100%;\n         height: 165px;\n         margin-top: 6px;\n      }\n\n      .plot-empty,\n      .events:empty:before {\n         display: grid;\n         place-items: center;\n         height: 155px;\n         text-align: center;\n         color: var(--quiet);\n         font-size: 13px;\n      }\n\n      .events:empty:before {\n         content: \"Status changes will appear here.\";\n      }\n\n      /* Event log */\n      .events {\n         max-height: 236px;\n         overflow: auto;\n         padding-right: 3px;\n      }\n\n      .event {\n         display: grid;\n         grid-template-columns: 59px 82px 1fr;\n         align-items: center;\n         gap: 10px;\n         border-top: 1px solid #e8ede9;\n         padding: 10px 0;\n         font-size: 12px;\n      }\n\n      .event>span {\n         color: var(--quiet);\n      }\n\n      .event strong {\n         font-size: 10px;\n         letter-spacing: .35px;\n         color: #146853;\n         background: #dff4eb;\n         text-align: center;\n         padding: 4px;\n         border-radius: 7px;\n      }\n\n      .event .FAILURE {\n         color: var(--red);\n         background: #ffe6e6;\n      }\n\n      .event .WARNING {\n         color: #924b04;\n         background: #fff1d4;\n      }\n\n      .event .RECOVERED {\n         background: #e6edff;\n         color: #354994;\n      }\n\n      .event p {\n         color: #324a4d;\n      }\n\n      .line {\n         display: flex;\n         align-items: center;\n         justify-content: space-between;\n         gap: 10px;\n         margin-top: 8px;\n      }\n\n      .line .hint {\n         display: flex;\n         align-items: center;\n         gap: 6px;\n      }\n\n      /* Session information */\n      footer {\n         display: flex;\n         justify-content: space-between;\n         gap: 8px;\n         flex-wrap: wrap;\n         padding: 16px 0 26px;\n         color: #687c7d;\n         font-size: 12px;\n      }\n\n      /* Connection notice and utilities */\n      #notice {\n         margin-bottom: 14px;\n         background: #fff1e0;\n         border: 1px solid #f0d4b8;\n         color: #85370e;\n         padding: 12px 16px;\n         border-radius: 12px;\n      }\n\n      .small {\n         font-size: 12px;\n      }\n\n      .current {\n         color: var(--green);\n      }\n\n      .other {\n         color: var(--orange);\n      }\n\n      #age {\n         font-weight: 600;\n      }\n\n      #chart {\n         min-height: 176px;\n      }\n\n      #extra {\n         max-width: 200px;\n      }\n\n      .metrics {\n         font-weight: 600;\n      }\n\n      /* Responsive layouts */\n      @media (max-width: 1100px) {\n         .cards {\n            grid-template-columns: repeat(3, 1fr);\n         }\n\n         .wrap {\n            width: 94%;\n         }\n\n         .hero .status {\n            padding: 24px;\n         }\n\n         .kpi {\n            padding-left: 14px;\n         }\n\n         .control {\n            align-items: start;\n         }\n\n         .actions>span {\n            display: none;\n         }\n      }\n\n\n      @media (max-width: 780px) {\n         .wrap {\n            width: 92%;\n         }\n\n         .hero,\n         .detail {\n            grid-template-columns: 1fr;\n         }\n\n         .hero .status {\n            padding: 22px 20px 0;\n         }\n\n         .hero .kpis {\n            padding: 18px 6px;\n         }\n\n         .kpi {\n            min-height: 40px;\n         }\n\n         .kpi:first-child {\n            border: none;\n         }\n\n         .kpi b {\n            font-size: 23px;\n         }\n\n         .kpi span {\n            font-size: 12px;\n         }\n\n         .cards {\n            grid-template-columns: repeat(2, 1fr);\n            gap: 10px;\n         }\n\n         .quick {\n            width: 100%;\n         }\n\n         .control {\n            padding: 14px;\n         }\n\n         .control .quick button,\n         .control .quick select {\n            justify-content: center;\n            flex: auto;\n         }\n\n         #extra {\n            max-width: none;\n            min-width: 100px;\n         }\n\n         .detail {\n            gap: 12px;\n         }\n\n         .actions>button {\n            font-size: 12px;\n            padding: 8px;\n         }\n\n         .logo {\n            font-size: 21px;\n         }\n\n         .actions svg {\n            display: none;\n         }\n\n         .actions {\n            gap: 5px;\n         }\n\n         .hrow {\n            min-height: 64px;\n         }\n\n         .box {\n            padding: 15px;\n         }\n\n         .event {\n            grid-template-columns: 53px 75px 1fr;\n            gap: 7px;\n         }\n\n         .event strong {\n            font-size: 9px;\n         }\n\n         .logo svg {\n            width: 30px;\n            height: 30px;\n         }\n\n         #mode {\n            font-size: 9px;\n            padding: 4px 6px;\n            letter-spacing: .3px;\n         }\n\n         .card .val {\n            font-size: 24px;\n            margin-top: 9px;\n         }\n\n         .card {\n            padding: 13px;\n         }\n\n         .row {\n            gap: 4px;\n         }\n\n         .line {\n            flex-wrap: wrap;\n         }\n\n         main {\n            padding-top: 14px;\n         }\n\n         .hero .motif {\n            width: 95%;\n         }\n      }\n\n\n      @media (max-width: 460px) {\n         .actions button svg {\n            display: block;\n         }\n\n         .actions button .hide {\n            display: none;\n         }\n\n         .actions>button {\n            gap: 5px;\n         }\n\n         .card .label {\n            gap: 6px;\n            font-size: 12px;\n         }\n\n         .card .ico {\n            width: 25px;\n            height: 25px;\n         }\n\n         .control .quick select {\n            width: 145px;\n         }\n\n         .card {\n            padding: 12px;\n         }\n\n         .control .symbol {\n            display: none;\n         }\n\n         h2 {\n            font-size: 17px;\n         }\n\n         .title {\n            gap: 7px;\n         }\n\n         .hrow {\n            gap: 4px;\n         }\n\n         .box .row button {\n            font-size: 11px;\n            padding: 6px 7px;\n         }\n\n         .event {\n            grid-template-columns: 55px 1fr;\n         }\n\n         .event p {\n            grid-column: 1/-1;\n         }\n\n         .event strong {\n            justify-self: start;\n            padding: 3px 6px;\n         }\n\n         .kpi {\n            padding-left: 11px;\n         }\n\n         .kpi span {\n            font-size: 11px;\n         }\n\n         .hint {\n            font-size: 11px;\n         }\n      }\n   </style>\n</head>\n\n<body>\n   <!-- Header and exports -->\n   <header>\n      <div class=\"wrap hrow\">\n         <div class=\"title\">\n            <div class=\"logo\">\n               <svg viewBox=\"0 0 40 40\" aria-hidden=\"true\">\n                  <rect width=\"40\" height=\"40\" rx=\"12\" fill=\"#103c39\" />\n                  <path d=\"M6 21h7l4-10 6 19 4-9h7\" fill=\"none\" stroke=\"#aff1cf\" stroke-width=\"3\"\n                     stroke-linejoin=\"round\" stroke-linecap=\"round\" />\n               </svg>\n               DeskPulse\n            </div>\n            <span id=\"mode\">LOCAL</span>\n         </div>\n         <div class=\"actions\">\n            <span id=\"updated\">Reading session…</span>\n            <button type=\"button\" id=\"audio\" aria-pressed=\"false\" aria-label=\"Toggle sound alerts\">\n            <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\">\n              <path d=\"M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM9 19q3 5 6 0M12 1v2\" />\n            </svg>\n            <span class=\"hide\">Sound</span>\n            <span id=\"soundFlag\">Off</span>\n          </button>\n            <button type=\"button\" id=\"csv\" disabled title=\"Download observed readings\" aria-label=\"Download readings CSV\">\n            <svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\">\n              <path d=\"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5\" />\n            </svg>\n            <span class=\"hide\">Readings</span>\n            CSV\n          </button>\n         </div>\n      </div>\n   </header>\n\n   <main class=\"wrap\">\n      <p id=\"notice\" role=\"alert\" hidden></p>\n\n      <!-- Session status -->\n      <section id=\"hero\" class=\"hero\" aria-live=\"polite\">\n         <svg class=\"motif\" viewBox=\"0 0 600 230\" aria-hidden=\"true\">\n            <g stroke=\"currentColor\" stroke-width=\"1.3\" fill=\"none\">\n               <ellipse cx=\"530\" cy=\"75\" rx=\"235\" ry=\"194\" />\n               <ellipse cx=\"530\" cy=\"75\" rx=\"206\" ry=\"168\" />\n               <ellipse cx=\"530\" cy=\"75\" rx=\"177\" ry=\"142\" />\n               <ellipse cx=\"530\" cy=\"75\" rx=\"148\" ry=\"116\" />\n               <ellipse cx=\"530\" cy=\"75\" rx=\"119\" ry=\"90\" />\n            </g>\n         </svg>\n         <div class=\"status\">\n            <div class=\"caps label\">\n               <i class=\"dot\" id=\"lamp\"></i>\n               <span id=\"status\">Connecting</span>\n            </div>\n            <div id=\"headline\" class=\"big\">Desk monitor</div>\n            <p id=\"message\">Waiting for Node-RED.</p>\n         </div>\n         <div class=\"kpis\">\n            <div class=\"kpi\">\n               <b id=\"count\">0</b>\n               <span>Valid readings</span>\n            </div>\n            <div class=\"kpi\">\n               <b id=\"failures\">0</b>\n               <span>Incidents</span>\n            </div>\n            <div class=\"kpi\">\n               <b id=\"recoveries\">0</b>\n               <span>Recoveries</span>\n            </div>\n         </div>\n      </section>\n\n      <!-- Local demo controls -->\n      <div class=\"control\" id=\"demo\" hidden>\n         <div class=\"label\">\n            <div class=\"symbol\">\n               <svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"\n                  stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14h10\" />\n               </svg>\n            </div>\n            <div>\n               <h1>Test a scenario</h1>\n               <p class=\"hint\">Simulated readings only. Each click sends one sample.</p>\n            </div>\n         </div>\n         <div class=\"quick\">\n            <button type=\"button\" data-action=\"ok\" class=\"primary\">Healthy</button>\n            <button type=\"button\" data-action=\"hot\">Hot + bright</button>\n            <button type=\"button\" data-action=\"stale\">No update</button>\n            <select id=\"extra\" aria-label=\"Additional scenarios\">\n            <option value=\"cold\">Cold + dim</option>\n            <option value=\"sit\">Break due</option>\n            <option value=\"idle\">Idle desk</option>\n            <option value=\"missing\">Missing temperature</option>\n            <option value=\"bad\">Invalid sensor values</option>\n            <option value=\"clock\">Invalid timestamp</option>\n            <option value=\"access\">Access denied</option>\n            <option value=\"network\">Connection failure</option>\n          </select>\n            <button type=\"button\" id=\"run\">Run test</button>\n         </div>\n      </div>\n\n      <div class=\"row\">\n         <h2 id=\"readTitle\">Desk readings</h2>\n         <div class=\"hint\" id=\"age\">No sample yet</div>\n      </div>\n\n      <!-- The script creates the six sensor cards here. -->\n      <section class=\"cards\" id=\"cards\"></section>\n\n      <!-- History chart and event log -->\n      <div class=\"detail\">\n         <section class=\"box\">\n            <div class=\"row\">\n               <h2>Reading history</h2>\n               <div class=\"quick\">\n                  <button type=\"button\" id=\"temp\" class=\"active\" aria-pressed=\"true\">Temperature</button>\n                  <button type=\"button\" id=\"lux\" aria-pressed=\"false\">Light</button>\n               </div>\n            </div>\n            <div id=\"chart\"></div>\n            <div class=\"line\">\n               <span id=\"range\" class=\"hint\"></span>\n               <span class=\"hint\" id=\"extent\"></span>\n            </div>\n         </section>\n         <section class=\"box\">\n            <div class=\"row\">\n               <h2>Event log</h2>\n               <button type=\"button\" id=\"logcsv\" disabled>Export log</button>\n            </div>\n            <div id=\"events\" class=\"events\"></div>\n            <p class=\"hint\" id=\"duration\"></p>\n         </section>\n      </div>\n\n      <footer>\n         <span id=\"foot\">Local Node-RED session</span>\n         <span>Session history clears on restart. Export CSV to keep a copy.</span>\n      </footer>\n   </main>\n\n   <script>\n      'use strict';\n\n      // The Node-RED validator decides when a reading is stale.\n      // Keep this display setting aligned with \"Validate six fields\".\n      const STALE_SECONDS = 120;\n      const STALE_MS = STALE_SECONDS * 1000;\n      const CHECK_SECONDS = 10;        // ThingSpeak checks by Node-RED\n      const REFRESH_MS = 2000;         // Browser requests to the local state endpoint\n      const REQUEST_TIMEOUT_MS = 4000;\n      const HISTORY_LIMIT = 120;       // Number of stored samples, independent of time\n\n      const LIMITS = {\n        temp: { low: 18, high: 32, unit: '°C', lowAlert: 'Cold room', highAlert: 'Hot room' },\n        lux:  { low: 300, high: 500, unit: 'lux', lowAlert: 'Dim light', highAlert: 'Bright light' }\n      };\n\n      // Use the current route so the template also works under a Node-RED path prefix.\n      const basePath = location.pathname.replace(/\\/$/, '');\n      const byId = (id) => document.getElementById(id);\n      const clock = new Intl.DateTimeFormat('en-GB', {\n        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false\n      });\n\n      let current = {};\n      let metric = 'temp';\n      let refreshing = false;\n      let sound = null;\n      let soundEnabled = false;\n\n      const cache = { cards: '', events: '', chart: '', alert: '' };\n\n      // Display helpers\n      function setText(id, value) {\n        const element = byId(id);\n        const text = String(value);\n        if (element.textContent !== text) element.textContent = text;\n      }\n\n      function formatTime(ms) {\n        return Number.isFinite(ms) ? clock.format(ms) : '—';\n      }\n\n      function formatDuration(seconds) {\n        const total = Math.max(0, Math.floor(seconds));\n        const minutes = Math.floor(total / 60);\n\n        if (total < 60) return `${total}s`;\n        if (minutes < 60) return `${minutes}m ${total % 60}s`;\n        return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;\n      }\n\n      function showNotice(message = '') {\n        byId('notice').hidden = !message;\n        setText('notice', message);\n      }\n\n      // Sound alerts are opt-in and play once per change of warning or failure.\n      function beep() {\n        if (!sound || !soundEnabled) return;\n\n        for (const offset of [0, 0.17]) {\n          const oscillator = sound.createOscillator();\n          const gain = sound.createGain();\n          const start = sound.currentTime + offset;\n\n          oscillator.type = 'sine';\n          oscillator.frequency.value = offset ? 780 : 620;\n          gain.gain.setValueAtTime(0.001, start);\n          gain.gain.exponentialRampToValueAtTime(0.06, start + 0.01);\n          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.145);\n          oscillator.connect(gain);\n          gain.connect(sound.destination);\n          oscillator.start(start);\n          oscillator.stop(start + 0.15);\n        }\n      }\n\n      async function toggleSound() {\n        try {\n          if (!sound) sound = new (window.AudioContext || window.webkitAudioContext)();\n          await sound.resume();\n          soundEnabled = !soundEnabled;\n          setText('soundFlag', soundEnabled ? 'On' : 'Off');\n          if (soundEnabled) beep();\n        } catch {\n          soundEnabled = false;\n          setText('soundFlag', 'Unavailable');\n        }\n\n        byId('audio').classList.toggle('active', soundEnabled);\n        byId('audio').setAttribute('aria-pressed', String(soundEnabled));\n      }\n\n      function notifyChange(key) {\n        if (key && cache.alert !== key) beep();\n        cache.alert = key;\n      }\n\n      // The six cards use the same keys as the Node-RED session.\n      const cards = [\n        ['temp', 'Temperature', 'M10 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM13 9v9m6-12h2m-2 4h2'],\n        ['lux', 'Lighting', 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2'],\n        ['sitting', 'Sitting time', 'M4 12h3v3h10v-3h3v6H4zm2 6v3m12-3v3M7 12V6q0-3 3-3h4q3 0 3 3v6'],\n        ['move', 'Movement', 'M7 4Q0 12 7 20M17 4q7 8 0 16M9 8q-4 4 0 8m6-8q4 4 0 8m-2-4a1 1 0 1 1-2 0 1 1 0 1 1 2 0'],\n        ['typing', 'Typing', 'M2 5h20v14H2zM5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8'],\n        ['active', 'Activity', 'M2 13h5l3-9 4 16 3-7h5']\n      ];\n\n      function buildCards() {\n        // Only fixed labels and icon paths go into this markup.\n        byId('cards').innerHTML = cards.map(([key, label, path]) => `\n          <div class=\"card\" id=\"${key}Card\">\n            <div class=\"label\">\n              <span class=\"ico\">\n                <svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\"\n                     stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"\n                     stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"${path}\" />\n                </svg>\n              </span>\n              ${label}\n            </div>\n            <div class=\"val\" id=\"${key}Val\">—</div>\n            <div class=\"hint\" id=\"${key}Hint\"></div>\n          </div>\n        `).join('');\n      }\n\n      // Temperature alerts include the boundaries. Light alerts start outside them.\n      function environmentAlert(key, value) {\n        const { low, high, lowAlert, highAlert } = LIMITS[key];\n        if (key === 'temp' ? value <= low : value < low) return lowAlert;\n        if (key === 'temp' ? value >= high : value > high) return highAlert;\n        return '';\n      }\n\n      function displayReading(key, value, breakSec) {\n        if (!Number.isFinite(value)) return { text: '—' };\n\n        switch (key) {\n          case 'temp':\n          case 'lux':\n            return {\n              text: key === 'temp' ? value.toFixed(1) : String(Number(value.toFixed(1))),\n              unit: LIMITS[key].unit,\n              warning: environmentAlert(key, value)\n            };\n          case 'sitting':\n            return { text: formatDuration(value), warning: value >= breakSec ? 'Break due' : '' };\n          case 'move':\n            return { text: value ? 'Detected' : 'Still' };\n          default:\n            return { text: value ? 'Active' : 'Idle' };\n        }\n      }\n\n      function renderCards(session, unavailable) {\n        const { last, breakSec = 3 } = session;\n        const stamp = JSON.stringify([last, breakSec, unavailable]);\n        if (stamp === cache.cards) return;\n        cache.cards = stamp;\n\n        const hints = {\n          temp: `Alert ≤${LIMITS.temp.low} or ≥${LIMITS.temp.high} °C`,\n          lux: `${LIMITS.lux.low}–${LIMITS.lux.high} lux`,\n          sitting: `Reminder at ${formatDuration(breakSec)}`,\n          move: 'Since last upload',\n          typing: 'Keyboard state',\n          active: 'Any desk activity'\n        };\n\n        for (const [key] of cards) {\n          const { text, unit, warning } = displayReading(key, last?.[key], breakSec);\n          const value = byId(key + 'Val');\n          value.textContent = text;\n\n          if (unit) {\n            const label = document.createElement('small');\n            label.textContent = unit;\n            value.append(' ', label);\n          }\n\n          const card = byId(key + 'Card');\n          card.classList.toggle('old', unavailable);\n          card.classList.toggle('alert', !unavailable && Boolean(warning));\n          setText(key + 'Hint', unavailable && last ? 'Last valid value' : warning || hints[key]);\n        }\n      }\n\n      // Leave the event list untouched during routine polls so scrolling stays stable.\n      function renderEvents(entries = []) {\n        const stamp = JSON.stringify(entries);\n        if (stamp === cache.events) return;\n        cache.events = stamp;\n\n        const rows = document.createDocumentFragment();\n        for (const event of entries) {\n          const row = document.createElement('div');\n          const time = document.createElement('span');\n          const badge = document.createElement('strong');\n          const details = document.createElement('p');\n\n          row.className = 'event';\n          time.textContent = formatTime(event.time);\n          badge.className = event.kind;\n          badge.textContent = event.kind;\n          details.textContent = event.detail;\n          row.append(time, badge, details);\n          rows.append(row);\n        }\n\n        byId('events').replaceChildren(rows);\n        byId('logcsv').disabled = entries.length === 0;\n      }\n\n      // Plot samples in observation order, preserving gaps when data is stale.\n      function renderChart() {\n        const samples = current.samples || [];\n        const chart = byId('chart');\n        const width = Math.max(272, chart.clientWidth);\n        const stamp = JSON.stringify([metric, width, samples]);\n        if (stamp === cache.chart) return;\n        cache.chart = stamp;\n\n        const { low, high, unit } = LIMITS[metric];\n        const temperature = metric === 'temp';\n        const label = temperature ? 'Temperature' : 'Light';\n        const range = temperature\n          ? `Shaded area between ${low} and ${high} ${unit}`\n          : `Shaded area from ${low} to ${high} ${unit}`;\n\n        setText('range', range);\n        setText('extent', `${samples.length} / ${HISTORY_LIMIT} samples`);\n        byId('csv').disabled = samples.length === 0;\n\n        if (!samples.length) {\n          chart.innerHTML = '<div class=\"plot-empty\">Waiting for a valid reading.</div>';\n          return;\n        }\n\n        const values = samples.map(sample => sample[metric]);\n        const min = Math.min(...values, low);\n        const max = Math.max(...values, high);\n        const padding = Math.max(0.5, (max - min) * 0.14);\n        const radius = samples.length > 36 ? 2 : 4.4;\n\n        function x(index) {\n          if (samples.length === 1) return (width + 30) / 2;\n          return 46 + (width - 62) * index / (samples.length - 1);\n        }\n\n        function y(value) {\n          return 10 + 134 * (max + padding - value) / (max - min + 2 * padding);\n        }\n\n        const grid = [];\n        for (let i = 0; i < 4; i++) {\n          const level = min + (max - min) * i / 3;\n          grid.push(`\n            <path d=\"M44 ${y(level)}H${width - 14}\" stroke=\"#ccdad5\" stroke-dasharray=\"3 4\" />\n            <text x=\"38\" y=\"${y(level) + 4}\" text-anchor=\"end\" fill=\"#617b76\" font-size=\"11\">\n              ${Number(level.toFixed(1))}\n            </text>\n          `);\n        }\n\n        const path = [];\n        const markers = [];\n        samples.forEach((sample, i) => {\n          const value = values[i];\n          // Move to a fresh starting point when the gap reaches the stale limit.\n          const newSegment = i === 0 || sample.time - samples[i - 1].time >= STALE_MS;\n          path.push(`${newSegment ? 'M' : 'L'}${x(i)} ${y(value)}`);\n\n          const color = environmentAlert(metric, value) ? '#c46726' : '#117663';\n          markers.push(`\n            <circle cx=\"${x(i)}\" cy=\"${y(value)}\" r=\"${radius}\" stroke=\"white\" fill=\"${color}\">\n              <title>${formatTime(sample.time)} • ${Number(value)} ${unit}</title>\n            </circle>\n          `);\n        });\n\n        const lastLabel = samples.length > 1\n          ? `<text x=\"${width - 11}\" y=\"168\" text-anchor=\"end\">${formatTime(samples.at(-1).time)}</text>`\n          : '';\n\n        chart.innerHTML = `\n          <svg width=\"100%\" height=\"176\" viewBox=\"0 0 ${width} 176\" role=\"img\"\n               aria-label=\"${label} history, ${samples.length} samples in observation order\">\n            <rect x=\"44\" width=\"${width - 58}\" y=\"${y(high)}\"\n                  height=\"${y(low) - y(high)}\" rx=\"5\" fill=\"#e5f4ed\" />\n            ${grid.join('')}\n            <path d=\"${path.join(' ')}\" fill=\"none\" stroke=\"#117663\"\n                  stroke-width=\"2.4\" stroke-linejoin=\"round\" />\n            ${markers.join('')}\n            <g font-size=\"11\" fill=\"#617b76\">\n              <text x=\"44\" y=\"168\">${formatTime(samples[0].time)}</text>\n              ${lastLabel}\n            </g>\n          </svg>\n        `;\n      }\n\n      function selectMetric(key) {\n        metric = key;\n        for (const id of ['temp', 'lux']) {\n          byId(id).classList.toggle('active', id === key);\n          byId(id).setAttribute('aria-pressed', String(id === key));\n        }\n        renderChart();\n      }\n\n      // Connection status, sensor warnings and session counters\n      const failureTitles = {\n        FIELD: 'Invalid sensor data',\n        STALE: 'Updates stopped',\n        ACCESS: 'Access denied',\n        TIME: 'Check the timestamp',\n        EMPTY: 'Missing reading',\n        CONNECTION: 'Connection failed',\n        ORDER: 'Out-of-order sample',\n        RATE_LIMIT: 'ThingSpeak rate limit reached',\n        HTTP: 'ThingSpeak request failed'\n      };\n\n      function statusMessage(session, demo, warning) {\n        if (session.reason) return session.reason;\n        if (session.status === 'WAITING') {\n          return demo\n            ? 'Choose Healthy to see your first simulated reading.'\n            : `The monitor checks for a new reading every ${CHECK_SECONDS} seconds.`;\n        }\n        if (warning) return session.alerts.join('  ·  ');\n        if (session.status === 'RECOVERED') {\n          return 'The first valid reading after a failure has arrived.';\n        }\n        if (session.status === 'ONLINE') return 'All six fields passed validation. No active warnings.';\n        return 'Waiting for a valid reading.';\n      }\n\n      function renderStatus(session, demo, unavailable) {\n        const { status, code, alerts = [] } = session;\n        const warning = !unavailable && alerts.length > 0;\n        const titles = {\n          WAITING: demo ? 'Ready for a test' : 'Waiting for ThingSpeak',\n          CONFIG: 'Check connection settings',\n          ONLINE: warning ? 'Desk needs attention' : 'All clear',\n          RECOVERED: 'Data restored',\n          PAUSED: 'Checks paused',\n          FAILURE: failureTitles[code] || 'Reading unavailable'\n        };\n\n        let tone = '';\n        if (unavailable) tone = 'bad';\n        else if (warning) tone = 'warn';\n        else if (status === 'RECOVERED' || status === 'WAITING') tone = 'cool';\n\n        const colors = { bad: '#ffaaa7', warn: '#ffc671', cool: '#a3cdfd' };\n        byId('hero').className = tone ? 'hero ' + tone : 'hero';\n        byId('lamp').style.color = colors[tone] || '#98f0c1';\n        setText('status', `${demo ? 'Simulation' : 'ThingSpeak'}  /  ${status}`);\n        setText('headline', titles[status] || 'Desk monitor');\n        setText('message', statusMessage(session, demo, warning));\n\n        for (const key of ['count', 'failures', 'recoveries']) {\n          setText(key, session[key] || 0);\n        }\n\n        let alertKey = '';\n        if (unavailable) alertKey = [session.source, status, code].join('/');\n        else if (warning) alertKey = [session.source, ...alerts].join('/');\n        notifyChange(alertKey);\n      }\n\n      function renderSession(session) {\n        current = session;\n        const demo = session.source === 'DEMO';\n        const unavailable = ['FAILURE', 'CONFIG', 'PAUSED'].includes(session.status);\n        const serverTime = session.serverTime ?? Date.now();\n\n        byId('demo').hidden = !demo;\n        byId('mode').classList.toggle('live', !demo);\n        setText('mode', demo ? 'DEMO' : 'LIVE');\n        setText('updated', session.now\n          ? (demo ? 'Test at ' : 'Checked ') + formatTime(session.now)\n          : 'Local monitor');\n\n        const readingsTitle = demo ? 'Simulated readings' : 'Desk readings';\n        setText('readTitle', unavailable ? 'Last valid readings' : readingsTitle);\n\n        let ageLabel = 'No valid sample yet';\n        if (session.last) {\n          const prefix = unavailable ? 'Last valid at ' : demo ? 'Sample at ' : 'Received at ';\n          ageLabel = prefix + formatTime(session.last.time);\n          if (!demo) {\n            const ageSeconds = (serverTime - session.last.time) / 1000;\n            ageLabel += `  ·  ${formatDuration(ageSeconds)} old`;\n          }\n        }\n        setText('age', ageLabel);\n\n        const ongoingSeconds = session.start ? Math.max(0, serverTime - session.start) / 1000 : 0;\n        const downtime = (session.duration || 0) + ongoingSeconds;\n        setText('duration', session.failures ? 'Total detected failure time · ' + formatDuration(downtime) : '');\n        setText('foot', demo\n          ? 'Demo mode · Manual samples · No cloud traffic'\n          : `Live mode · ${CHECK_SECONDS} s checks · ${STALE_SECONDS} s stale limit`);\n\n        renderStatus(session, demo, unavailable);\n        renderCards(session, unavailable);\n        renderEvents(session.events);\n        renderChart();\n      }\n\n      function renderOffline() {\n        showNotice('Local monitor unreachable. Check that Node-RED is running on this computer. Shown values may be old.');\n        byId('hero').className = 'hero bad';\n        byId('lamp').style.color = '#ffaaa7';\n        setText('headline', 'Monitor disconnected');\n        setText('status', 'OFFLINE');\n        setText('message', 'Waiting for the local Node-RED server.');\n        setText('readTitle', 'Last known readings');\n        setText('updated', 'Disconnected');\n        setText('age', 'Refresh paused');\n        renderCards(current, true);\n        notifyChange('offline');\n      }\n\n      // The browser polls the local state endpoint. Only Node-RED contacts ThingSpeak.\n      async function refresh() {\n        if (refreshing) return;\n        refreshing = true;\n\n        try {\n          const response = await fetch(basePath + '/state', {\n            cache: 'no-store',\n            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)\n          });\n          if (!response.ok) throw new Error('State unavailable');\n\n          const session = await response.json();\n          showNotice();\n          renderSession(session);\n        } catch {\n          renderOffline();\n        } finally {\n          refreshing = false;\n        }\n      }\n\n      async function runDemo(test) {\n        if (current.source !== 'DEMO') return;\n\n        const buttons = document.querySelectorAll('#demo button');\n        buttons.forEach(button => { button.disabled = true; });\n\n        try {\n          const response = await fetch(basePath + '/demo', {\n            method: 'POST',\n            headers: { 'Content-Type': 'application/json', 'X-DeskPulse': 'demo' },\n            body: JSON.stringify({ test }),\n            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)\n          });\n          if (!response.ok) throw new Error('Demo unavailable');\n\n          // Allow the validation node to finish before requesting the latest state.\n          await new Promise(resolve => setTimeout(resolve, 80));\n          await refresh();\n        } catch {\n          showNotice('Test unavailable. Verify that the monitor is running in local demo mode.');\n        } finally {\n          buttons.forEach(button => { button.disabled = false; });\n        }\n      }\n\n      // Keep the original CSV column order and UTC timestamps for both exports.\n      function csvCell(value) {\n        return '\"' + String(value ?? '').replaceAll('\"', '\"\"') + '\"';\n      }\n\n      function exportCsv(kind) {\n        const { source, samples = [], events = [] } = current;\n        const utc = ms => new Date(ms).toISOString();\n        let rows;\n\n        if (kind === 'events') {\n          if (!events.length) return;\n          rows = [\n            ['Mode', 'Time UTC', 'Event', 'Details'],\n            ...events.map(event => [source, utc(event.time), event.kind, event.detail])\n          ];\n        } else {\n          if (!samples.length) return;\n          rows = [\n            ['Mode', 'Time UTC', 'Entry ID', 'Sitting s', 'Movement', 'Typing',\n             'Temperature C', 'Light lux', 'Activity'],\n            ...samples.map(sample => [\n              source, utc(sample.time), sample.id, sample.sitting, sample.move,\n              sample.typing, sample.temp, sample.lux, sample.active\n            ])\n          ];\n        }\n\n        const csv = rows.map(row => row.map(csvCell).join(',')).join('\\r\\n');\n        const file = new Blob(['\\ufeff', csv], { type: 'text/csv;charset=utf-8' });\n        const url = URL.createObjectURL(file);\n        const link = document.createElement('a');\n        link.href = url;\n        link.download = `DeskPulse-${source}-${kind}.csv`;\n        link.click();\n        setTimeout(() => URL.revokeObjectURL(url), 1000);\n      }\n\n      // Initialise the dashboard once, after all elements are available.\n      buildCards();\n      byId('audio').addEventListener('click', toggleSound);\n      byId('csv').addEventListener('click', () => exportCsv('readings'));\n      byId('logcsv').addEventListener('click', () => exportCsv('events'));\n      byId('temp').addEventListener('click', () => selectMetric('temp'));\n      byId('lux').addEventListener('click', () => selectMetric('lux'));\n      byId('run').addEventListener('click', () => runDemo(byId('extra').value));\n\n      document.querySelectorAll('[data-action]').forEach(button => {\n        button.addEventListener('click', () => runDemo(button.dataset.action));\n      });\n\n      window.addEventListener('resize', renderChart);\n      refresh();\n      setInterval(refresh, REFRESH_MS);\n   </script>\n</body>\n\n</html>",
+        "output": "str",
+        "x": 420,
+        "y": 460,
+        "wires": [
+            [
+                "9d85a576e6691364"
+            ]
+        ]
+    },
+    {
+        "id": "9d85a576e6691364",
+        "type": "http response",
+        "z": "6b3b643567db24f2",
+        "name": "HTML response",
+        "statusCode": "",
+        "headers": {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "DENY"
+        },
+        "x": 690,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "532f4b2274c93b82",
+        "type": "http in",
+        "z": "6b3b643567db24f2",
+        "name": "GET · state",
+        "url": "/deskpulse/state",
+        "method": "get",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 140,
+        "y": 550,
+        "wires": [
+            [
+                "f59c9e7f115c08b3"
+            ]
+        ]
+    },
+    {
+        "id": "f59c9e7f115c08b3",
+        "type": "function",
+        "z": "6b3b643567db24f2",
+        "name": "Local browser only",
+        "func": "// Allow local requests only\nconst peer = msg.req.socket.remoteAddress;\nconst host = String(msg.req.headers.host || \"\");\n\nconst loopback = [\"127.0.0.1\", \"::1\", \"::ffff:127.0.0.1\"].includes(peer);\nconst localHost = /^(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?$/i.test(host);\n\nif (!loopback || !localHost) {\n    msg.statusCode = 403;\n    msg.payload = \"Local access only.\";\n    return [null, msg];\n}\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 550,
+        "wires": [
+            [
+                "3d000e5d1967b621"
+            ],
+            [
+                "03f7a3789ebce906"
+            ]
+        ],
+        "info": "Limit access to the local session. Do not publish the Node-RED server."
+    },
+    {
+        "id": "03f7a3789ebce906",
+        "type": "http response",
+        "z": "6b3b643567db24f2",
+        "name": "Local only",
+        "statusCode": "",
+        "headers": {
+            "content-type": "text/plain; charset=utf-8",
+            "cache-control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "DENY"
+        },
+        "x": 680,
+        "y": 625,
+        "wires": []
+    },
+    {
+        "id": "3d000e5d1967b621",
+        "type": "function",
+        "z": "6b3b643567db24f2",
+        "name": "Read session",
+        "func": "// Load session settings\nconst id = String(env.get(\"DP_CHANNEL_ID\") || \"\").trim();\nconst key = String(env.get(\"DP_READ_KEY\") || \"\").trim();\nconst valid = !id || (/^[1-9]\\d{0,11}$/.test(id) && (!key || /^[A-Za-z0-9]+$/.test(key)));\nconst s = flow.get(\"desk\" + (id || \"Demo\")) || {};\n\nlet status = s.status || \"WAITING\";\nlet reason = s.reason || \"\";\n\nif (!valid) {\n    status = \"CONFIG\";\n    reason = \"Check DP_CHANNEL_ID and DP_READ_KEY in your terminal.\";\n} else if (id && s.now && Date.now() - s.now > 25000) {\n    status = \"PAUSED\";\n    reason = \"No monitor check in 25 s. Check the timer and HTTP nodes.\";\n}\n\n// Prepare the dashboard response\nconst delay = Number(env.get(\"DP_BREAK_SEC\") || 3);\nconst state = {\n    ...s, status, reason,\n    source: id ? \"LIVE\" : \"DEMO\",\n    breakSec: Number.isFinite(delay) && delay > 0 ? delay : 3,\n    serverTime: Date.now()\n};\n\nmsg.headers = {\n    \"Content-Type\": \"application/json; charset=utf-8\",\n    \"Cache-Control\": \"no-store\",\n    \"X-Content-Type-Options\": \"nosniff\"\n};\n\nmsg.payload = JSON.stringify(state);\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 680,
+        "y": 550,
+        "wires": [
+            [
+                "8901aa9bdd55f44a"
+            ]
+        ],
+        "info": "Return counts, sampled readings, and events without any request headers or credentials."
+    },
+    {
+        "id": "8901aa9bdd55f44a",
+        "type": "http response",
+        "z": "6b3b643567db24f2",
+        "name": "JSON response",
+        "statusCode": "",
+        "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "DENY"
+        },
+        "x": 930,
+        "y": 550,
+        "wires": []
+    }
+]
