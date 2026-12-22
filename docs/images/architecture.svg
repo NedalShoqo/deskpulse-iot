@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="508" viewBox="0 0 1220 508" role="img" aria-labelledby="title desc">
+<title id="title">DeskPulse system architecture</title>
+<desc id="desc">Five simulated sensors feed an ESP32. It drives local LEDs and a buzzer, and sends six fields to ThingSpeak over Wi-Fi. The React dashboard and Node-RED monitor read the latest entry independently.</desc>
+<defs>
+ <marker id="arr" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M.5 1 9 5 .5 9" stroke="#38765c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker>
+ <g id="panel"><rect width="249" height="157" rx="20" fill="#fff" stroke="#ccded1" stroke-width="1.5"/></g>
+ <style>
+ text{font-family:Arial,Helvetica,sans-serif;fill:#163e34}
+ .cap{font-size:16px;font-weight:700;letter-spacing:2px;fill:#417662}
+ .head{font-size:25px;font-weight:700;letter-spacing:-.6px}
+ .small{font-size:19px;fill:#446358}
+ .tag{font-size:17px;fill:#32644f;font-weight:bold}
+ .icon{fill:none;stroke:#356f58;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+ .arrow{fill:none;stroke:#38765c;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#arr)}
+ </style>
+</defs>
+<rect width="1220" height="508" rx="22" fill="#f4f8f2"/>
+<g class="cap">
+ <text class="cap" x="38" y="50">01  /  INPUTS</text>
+ <text class="cap" x="333" y="50">02  /  DEVICE</text>
+ <text class="cap" x="673" y="50">03  /  CLOUD</text>
+ <text class="cap" x="940" y="50">04  /  APPLICATIONS</text>
+</g>
+<g stroke="#c9dbd0" stroke-width="1.5"><path d="M37 71H1183"/></g>
+<rect x="36" y="102" width="231" height="370" rx="20" fill="#fff" stroke="#ccded1" stroke-width="1.5"/>
+<text x="59" y="144" class="head">Wokwi</text><text x="59" y="172" class="small">Five inputs</text>
+<path d="M59 195H245" stroke="#d1ded6"/>
+<g class="icon">
+ <path d="M62 216v12q0 4 4 4h17v-8H68v-8zM66 232v6m14-6v6"/>
+ <path d="M61 277h22m-17-5-5 5 5 5m12-10 5 5-5 5"/>
+ <rect x="60" y="318" width="24" height="16" rx="3"/><path d="M65 323h.1m4.8 0h.1m4.8 0h.1m4.8 0h.1M67 329h10"/>
+ <path d="M69 369a3 3 0 0 1 6 0v9a6 6 0 1 1-6 0zM72 376v8"/><circle cx="72" cy="383" r="1.1"/>
+ <circle cx="72" cy="427" r="5"/><path d="M72 415v3m0 18v3m-12-12h3m18 0h3m-20.5-8.5 2.1 2.1m12.8 12.8 2.1 2.1m0-17-2.1 2.1m-12.8 12.8-2.1 2.1"/>
+</g>
+<g style="font-size:20px"><text x="101" y="235">Seat weight</text><text x="101" y="284">Movement</text><text x="101" y="333">Typing</text><text x="101" y="384">Temperature</text><text x="101" y="434">Light</text></g>
+<path class="arrow" d="M267 201H323"/>
+<rect x="333" y="102" width="219" height="198" rx="20" fill="#143f35"/>
+<g class="icon" stroke-width="2.4" style="stroke:#b5e7bd" transform="translate(360 129)">
+ <rect width="30" height="30" x="0" y="0" rx="5"/><rect x="8" y="8" width="14" height="14" rx="2"/>
+ <path d="M8-4v4m7-4v4m7-4v4M8 30v4m7-4v4m7-4v4M-4 8h4m-4 7h4m-4 7h4m30-14h4m-4 7h4m-4 7h4"/>
+</g>
+<text x="358" y="204" class="head" style="fill:white;font-size:29px">ESP32</text>
+<text x="358" y="240" class="small" style="fill:#d7ebde">Session timing</text><text x="358" y="266" class="small" style="fill:#d7ebde">Activity checks</text>
+<path class="arrow" d="M442 300V362"/><text x="458" y="341" class="tag">GPIO</text>
+<rect x="333" y="372" width="219" height="100" rx="17" fill="#faeacc"/>
+<text class="head" x="354" y="414" style="font-size:23px;fill:#593a16">Local alerts</text><text x="354" y="444" class="small" style="fill:#714f26">LEDs + buzzer</text>
+<path class="arrow" d="M552 201H662"/>
+<g text-anchor="middle"><text x="612" y="159" class="tag">Wi-Fi</text><text x="612" y="182" class="tag">HTTP</text><text x="612" y="237" class="small" style="font-size:17px">≥ 20 s</text></g>
+<rect x="673" y="102" width="206" height="198" rx="20" fill="#dceddb"/>
+<path class="icon" d="M704 156h25a9 9 0 0 0-2-18 13 13 0 0 0-25 2 8.2 8.2 0 0 0 2 16z"/>
+<text class="head" x="695" y="204">ThingSpeak</text>
+<text x="695" y="240" class="small">Six fields</text><text x="695" y="266" class="small">Dated entries</text>
+<path class="arrow" d="M879 201H931"/>
+<path class="arrow" d="M910 201V388H931"/>
+<circle cx="910" cy="201" r="4.6" fill="#38765c"/>
+<use href="#panel" x="940" y="102"/>
+<g class="icon" transform="translate(963 125)"><rect width="32" height="23" rx="3"/><path d="M10 29h12m-6-6v6M5 16l6-6 5 4 9-8"/></g>
+<text x="962" y="190" class="head">Web dashboard</text>
+<text x="962" y="218" class="small">React · Vite</text><text x="962" y="242" class="small">Trends and sessions</text>
+<use href="#panel" x="940" y="315"/>
+<g class="icon" transform="translate(963 340)"><rect x="0" y="9" width="11" height="9" rx="2"/><rect x="25" y="0" width="11" height="9" rx="2"/><rect x="25" y="18" width="11" height="9" rx="2"/><path d="M11 13.5c9 0 5-9 14-9M11 13.5c9 0 5 9 14 9"/></g>
+<text x="962" y="405" class="head">Node-RED</text>
+<text x="962" y="432" class="small">Validation and alerts</text><text x="962" y="456" class="small">Events and CSV logs</text>
+<text x="673" y="393" class="tag">Independent reads</text><text x="673" y="422" class="small">Both clients check</text><text x="673" y="447" class="small">about every 10 s.</text>
+</svg>

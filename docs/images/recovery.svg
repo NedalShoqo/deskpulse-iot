@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 232" width="1200" height="232" role="img" aria-labelledby="title desc">
+<title id="title">How long did it take to detect and clear a stale reading?</title>
+<desc id="desc">The last reading at 11:55:04 UTC was 126 seconds old when Node-RED detected a failure at 11:57:10. The monitor logged recovery 90 seconds later at 11:58:40.</desc>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#163f35;font-size:22px} .head{font-size:19px;letter-spacing:1.65px;font-weight:700} .mono{font-family:monospace;font-weight:bold;font-size:25px}.sub{font-size:19px;fill:#45665b} .a{fill:#913953} .b{fill:#1c704c}</style>
+<rect width="1200" height="232" rx="20" fill="#f4f8f3"/>
+<text x="52" y="51" class="head">ENTRY 128</text>
+<text x="691.3" y="51" text-anchor="middle" class="head a">FAILURE</text>
+<text x="1148" y="51" text-anchor="end" class="head b">RECOVERED</text>
+<text x="52" y="90" class="mono">11:55:04</text>
+<text x="691.3" y="90" text-anchor="middle" class="mono a">11:57:10</text>
+<text x="1148" y="90" class="mono b" text-anchor="end">11:58:40</text>
+<path d="M52 128H691.3" stroke="#82ab98" stroke-width="7"/>
+<path d="M691.3 128H1148" stroke="#a84661" stroke-width="7"/>
+<g stroke="#f4f8f3" stroke-width="5">
+<circle cx="52" cy="128" r="12" fill="#2a5548"/><circle cx="691.3" cy="128" r="12" fill="#903351"/><circle cx="1148" cy="128" r="12" fill="#19754f"/></g>
+<g text-anchor="middle"><text x="371.65" y="171" font-weight="bold">126 s until detection</text><text x="371.65" y="202" class="sub">120 s threshold + 6 s to the next check</text>
+<text x="919.65" y="171" font-weight="bold" class="a">90 s until recovery</text><text x="919.65" y="202" class="sub">Entry 129 arrived at 11:58:37 UTC</text></g>
+</svg>
